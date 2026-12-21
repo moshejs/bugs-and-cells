@@ -8,10 +8,13 @@
 // 3. Cross-links to Medical Companions: hard-coded host, rel="noopener", no query string, only to a known
 //    condition page, and only from a card whose own text names that condition. The anchors Medical Companions
 //    links back to exist.
+// 4. Review status: every page and the sitemap match tools/review-status.mjs (only the home page and checked modules
+//    may be indexed), and the app script builds the same error-report link and robots list as the stamped pages.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { CHECKED, FLAGGED, stale, robotsOf, indexable, mailOf } from '../tools/review-status.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE = process.argv.includes('--live');
@@ -121,6 +124,22 @@ if (/medcompanions\.org[^"]*[?&](utm|ref)=/.test(SCRIPT + main)) fail('tracking 
 for (const id of INBOUND.gallery) if (!BUGS.some(b => 'bug-' + slugOf(b.n) === id)) fail(`inbound anchor #${id} has no gallery card`);
 for (const id of INBOUND.virus) if (!VIRL.some(v => 'vir-' + slugOf(v[1]) === id)) fail(`inbound anchor #${id} has no virus card`);
 console.log(`${Object.keys(MC_LINKS).length} card links + ${staticLinks.length} page link to ${targets.size} Medical Companions pages`);
+
+// ---- 4. review status ----
+for (const [f] of stale()) fail(`${f}: out of step with tools/review-status.mjs; run it`);
+const ids = pages.map(p => p === pages[0] ? 'home' : p.split(/[\\/]/).at(-2));
+for (const id of [...CHECKED, ...FLAGGED]) if (!ids.includes(id)) fail(`review-status names "${id}", which is not a page`);
+for (const id of CHECKED) if (FLAGGED.includes(id)) fail(`"${id}" is both checked and flagged`);
+const reportHref = vm.runInNewContext(SCRIPT.match(/const reportHref=.*;\n/)[0] + 'reportHref', { encodeURIComponent });
+pages.forEach((p, i) => {
+  const id = ids[i], html = readFileSync(p, 'utf8'), robots = html.match(/<meta name="robots" content="([^"]*)"/)?.[1];
+  if (robots !== robotsOf(id)) fail(`${id}: robots is "${robots}"`);
+  if (reportHref(id) !== mailOf(id)) fail(`${id}: the script and the page build different report links`);
+  if ((html.match(/data-rstat/g) || []).length !== pages.length) fail(`${id}: a module has no review status line`);
+});
+const listed = [...readFileSync(join(ROOT, 'sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/[^/]+\/([a-z]*)\/?<\/loc>/g)].map(m => m[1] || 'home');
+if (listed.sort().join() !== ids.filter(indexable).sort().join()) fail(`sitemap lists ${listed.join(', ')}`);
+console.log(`${listed.length} pages indexable (${listed.join(', ')}), ${pages.length - listed.length} noindex, ${FLAGGED.length} flagged`);
 
 if (LIVE) {
   const urls = [...targets, ...Object.keys(INBOUND).map(m => `https://bugs-and-cells.quentin.software/${m}/`)];
