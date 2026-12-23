@@ -9,12 +9,12 @@
 //    condition page, and only from a card whose own text names that condition. The anchors Medical Companions
 //    links back to exist.
 // 4. Review status: every page and the sitemap match tools/review-status.mjs (only the home page and checked modules
-//    may be indexed), and the app script builds the same error-report link and robots list as the stamped pages.
+//    may be indexed), every footer carries the "not medical advice" line once, and the app script builds the same error-report link and robots list as the stamped pages.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { CHECKED, FLAGGED, stale, robotsOf, indexable, mailOf } from '../tools/review-status.mjs';
+import { CHECKED, FLAGGED, DISCLAIMER, stale, robotsOf, indexable, mailOf } from '../tools/review-status.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE = process.argv.includes('--live');
@@ -134,6 +134,8 @@ const reportHref = vm.runInNewContext(SCRIPT.match(/const reportHref=.*;\n/)[0] 
 pages.forEach((p, i) => {
   const id = ids[i], html = readFileSync(p, 'utf8'), robots = html.match(/<meta name="robots" content="([^"]*)"/)?.[1];
   if (robots !== robotsOf(id)) fail(`${id}: robots is "${robots}"`);
+  const foot = html.slice(html.indexOf('<footer class="pgfoot">'), html.indexOf('</footer>'));
+  if (html.split(DISCLAIMER).length !== 2 || !foot.includes(DISCLAIMER)) fail(`${id}: the footer does not carry the "not medical advice" line exactly once`);
   if (reportHref(id) !== mailOf(id)) fail(`${id}: the script and the page build different report links`);
   if ((html.match(/data-rstat/g) || []).length !== pages.length) fail(`${id}: a module has no review status line`);
 });
