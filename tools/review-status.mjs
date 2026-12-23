@@ -1,6 +1,6 @@
 // The one record of which modules have been fact-checked, and the stamp that writes it into every page.
 //
-//   node tools/review-status.mjs           write robots tags, the app script's CHECKED list, status lines, report links and sitemap.xml
+//   node tools/review-status.mjs           write robots tags, the app script's CHECKED list, status lines, the footer's advice line, report links and sitemap.xml
 //   node tools/review-status.mjs --check   exit 1 if any page or the sitemap differs from this record
 //
 // Indexing is an allow list: only the home page and CHECKED modules may be indexed. A module joins CHECKED after
@@ -13,6 +13,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = 'https://bugs-and-cells.quentin.software';
 const MAIL = 'moshe@quentin.software';
 const CHECKED_ON = '20 November 2026';
+// The first line of the footer on every page. Change it here only, then rerun this script.
+export const DISCLAIMER = 'Not medical advice. Bugs &amp; Cells is a free study aid. For a health question, ask a clinician.';
 
 // Results of the 2026-11-20 check: launch/r-medicalschool.md, "Why the sample has 3 pages, not 5".
 export const CHECKED = ['gram', 'patterns', 'hyper'];
@@ -54,6 +56,7 @@ function stamp(html, pageId) {
     html = html.slice(0, cut) + '\n  ' + statusHtml(id === 'home' ? homeStatus(ids.length - 1) : statusOf(id)) + html.slice(cut);
   }
   html = html.replace(/const CHECKED=\[[^\]]*\];/, `const CHECKED=${JSON.stringify(CHECKED).replace(/"/g, "'")};`);
+  html = html.replace(/\n *<p data-disclaimer>[^\n]*/g, '').replace('<footer class="pgfoot">', `$&\n  <p data-disclaimer>${DISCLAIMER}</p>`);
   return html.replace(/(<a id="reportLink" href=")[^"]*/, (_, a) => a + attr(mailOf(pageId)));
 }
 
